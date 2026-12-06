@@ -1,6 +1,4 @@
-
 package ma.app.model;
-
 import java.math.BigDecimal;
 
 import java.util.ArrayList;
@@ -9,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+
+import ma.eniad.app.model.Produit;
 
 public class ProduitDAO {
 

@@ -5,7 +5,8 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
-import ma.app.model.ProduitDAO;
+import ma.eniad.app.dao.ProduitDao;
+import ma.eniad.app.dao.ProduitDaoJdbc;
 
 @WebListener
 public class AppInitListener implements ServletContextListener {
@@ -15,8 +16,8 @@ public class AppInitListener implements ServletContextListener {
 
         ServletContext context = sce.getServletContext();
 
-        ProduitDAO dao = new ProduitDAO();
+        ProduitDao dao = new ProduitDaoJdbc();
 
-        context.setAttribute("produitDAO", dao);
+        context.setAttribute("produitDao", dao);
     }
 }

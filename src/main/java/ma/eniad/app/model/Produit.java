@@ -1,6 +1,5 @@
 
-package ma.app.model;
-
+package ma.eniad.app.model;
 import java.math.BigDecimal;
 public class Produit {
 	

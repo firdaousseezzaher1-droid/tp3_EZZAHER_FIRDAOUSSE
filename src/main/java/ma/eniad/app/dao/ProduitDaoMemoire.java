@@ -82,4 +82,18 @@ public class ProduitDaoMemoire implements ProduitDao {
     public void supprimer(long id) {
         produits.remove(id);
     }
+
+    @Override
+    public boolean diminuerStock(long id, int quantite) {
+        Produit produit = produits.get(id);
+
+        if (produit == null || quantite <= 0
+                || produit.getStock() < quantite) {
+            return false;
+        }
+
+        produit.setStock(produit.getStock() - quantite);
+        return true;
+    }
+
 }

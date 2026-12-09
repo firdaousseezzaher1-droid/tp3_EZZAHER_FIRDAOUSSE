@@ -1,7 +1,9 @@
+
 package ma.eniad.app.dao;
 
 import java.util.List;
 import java.util.Optional;
+
 import ma.eniad.app.model.Produit;
 
 public interface ProduitDao {
@@ -17,4 +19,6 @@ public interface ProduitDao {
     void modifier(Produit produit);
 
     void supprimer(long id);
+
+    boolean diminuerStock(long id, int quantite);
 }

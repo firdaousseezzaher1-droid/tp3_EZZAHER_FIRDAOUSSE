@@ -1,67 +1,50 @@
-# TP4 — JDBC : Questions et réponses
+# TP5 – Réponses aux questions
 
-## Question 1 — MVC et interface DAO
+## Question 1 : Que se passerait-il si ProduitServlet faisait `new CatalogueService()` au lieu d'utiliser `@EJB` ?
 
-Depuis le TP3, nous avons principalement ajouté ou modifié les classes suivantes :
+Si `ProduitServlet` utilisait `new CatalogueService()`, elle créerait un objet Java ordinaire qui ne serait pas géré par le conteneur EJB.
 
-- `ProduitDaoJdbc` : permet de gérer les produits dans MySQL avec JDBC.
-- `FabriqueConnexion` : permet d'établir la connexion avec la base de données.
-- `AppInitListener` : initialise le DAO JDBC au démarrage de l'application.
-- `VenteDaoJdbc` : permet de gérer les ventes et les transactions.
-- `db.properties` : contient les paramètres de connexion à MySQL.
+Par conséquent :
+- L'injection des dépendances ne serait pas automatiquement effectuée.
+- La gestion déclarative des transactions ne fonctionnerait pas.
+- Les services fournis par le conteneur EJB ne seraient pas disponibles.
 
-Les Servlets et les vues JSP ont conservé leur rôle principal et leur organisation MVC.
+Il faut donc utiliser `@EJB` pour que le conteneur crée et gère le service.
 
-**Conclusion :** MVC permet de séparer l'affichage, le traitement et les données. L'interface DAO permet de changer le système de stockage sans modifier toute l'application. Cela facilite la maintenance et l'évolution du projet.
+## Question 2 : Comparez VenteDaoJdbc.vendre du TP4 et VenteService.vendre. Où sont passés commit et rollback ? Les deux DAO ouvrent chacun leur propre connexion : pourquoi sont-ils pourtant dans la même transaction ?
 
-## Question 2 — ORDER BY et injection SQL
+Dans le TP4, la gestion des transactions était manuelle avec `setAutoCommit(false)`, `commit()` et `rollback()`.
 
-**1. Pourquoi ne peut-on pas écrire `ORDER BY ?` ?**
+Dans le TP5, cette gestion est confiée au conteneur EJB grâce aux transactions déclaratives JTA.
 
-Parce que le symbole `?` dans un PreparedStatement représente une valeur et non un nom de colonne ou une instruction SQL. Il ne peut donc pas remplacer directement le champ de tri.
+Les instructions `commit()` et `rollback()` sont donc prises en charge automatiquement par le conteneur.
 
-**2. Comment empêcher l'injection par le paramètre `tri` ?**
+Même si les deux DAO ouvrent leurs propres connexions, celles-ci proviennent de la même DataSource gérée par JTA. Le gestionnaire de transactions les associe à la transaction globale de `VenteService`.
 
-Nous avons utilisé une liste blanche (whitelist) qui autorise uniquement certaines valeurs :
+Ainsi, si toutes les opérations réussissent, la transaction est validée. Si une exception provoque un rollback, toutes les modifications sont annulées.
 
-- `prix` → `prix ASC`
-- `prix_desc` → `prix DESC`
-- `stock` → `stock ASC`
-- Toute autre valeur → `nom ASC`
+## Question 3 : Retirez temporairement @ApplicationException de RegleMetierException puis tentez une vente impossible. Quelle exception la servlet reçoit-elle ? Que se passerait-il si StockInsuffisantException était une exception vérifiée (extends Exception) non annotée, au moment de commander un panier de plusieurs produits ?
 
-Ainsi, l'utilisateur ne peut pas injecter une instruction SQL dans le tri.
+Sans `@ApplicationException`, une exception métier non vérifiée qui hérite de `RuntimeException` est considérée comme une exception système par le conteneur EJB.
 
-**3. Résultat de la recherche `' OR '1'='1` :**
+Le conteneur annule alors la transaction et la servlet reçoit généralement une `EJBException` plutôt que directement l'exception métier.
 
-La saisie est traitée comme une simple chaîne de caractères grâce à PreparedStatement. Elle ne modifie pas la requête SQL et ne permet pas d'afficher tous les produits.
+Si `StockInsuffisantException` était une exception vérifiée héritant de `Exception` et non annotée, elle ne provoquerait pas automatiquement un rollback.
 
-**Conclusion :** PreparedStatement protège les valeurs de recherche, tandis que la liste blanche protège le choix du tri.
+Lors d'une commande contenant plusieurs produits, certaines opérations pourraient être validées même si une autre échoue. Cela pourrait entraîner une commande partiellement enregistrée.
 
-## Question 3 — Transactions et rollback
+C'est pourquoi `@ApplicationException(rollback = true)` est nécessaire pour garantir l'annulation de toute la transaction en cas d'erreur métier.
 
-**a) Avec `setAutoCommit(false)` :**
+## Question 4 : Pourquoi ne pas injecter PanierService avec @EJB dans un champ de PanierServlet ? Vérifiez-le avec deux navigateurs différents.
 
-La diminution du stock et l'insertion de la vente appartiennent à une même transaction.
+Une servlet est partagée entre plusieurs utilisateurs et plusieurs requêtes.
 
-Si l'INSERT échoue à cause du mauvais nom de table (`ventes` au lieu de `vente`), un `rollback()` annule la diminution du stock. Le stock retrouve donc sa valeur initiale.
+Si un bean `@Stateful` était directement injecté dans un champ de la servlet avec `@EJB`, plusieurs utilisateurs pourraient partager le même état conversationnel.
 
-**b) Sans `setAutoCommit(false)` :**
+Leurs paniers risqueraient donc de contenir les articles des autres utilisateurs.
 
-Le mode autocommit est activé par défaut. La diminution du stock est validée immédiatement. Si l'INSERT échoue ensuite, la diminution du stock reste enregistrée, même si aucune vente n'est ajoutée.
+La solution consiste à obtenir une instance de `PanierService` par recherche JNDI et à conserver cette instance dans la session HTTP de chaque utilisateur.
 
-**Conclusion :** Les transactions garantissent la cohérence des données. Elles permettent de valider toutes les opérations avec `commit()` ou de les annuler avec `rollback()` en cas d'erreur.
+Ainsi, chaque utilisateur possède son propre panier, indépendant des autres sessions.
 
-## Question 4 — Historique du prix de vente
-
-Nous recopions le prix unitaire dans la table `vente` afin de conserver le prix réellement appliqué au moment de la vente.
-
-Si le prix du produit change ultérieurement dans la table `produit`, les anciennes ventes doivent conserver leur prix initial.
-
-**Exemple :**
-
-- Prix du Laptop au moment de la vente : 9 500 DH.
-- Nouveau prix après modification : 10 000 DH.
-
-L'ancienne vente doit toujours afficher 9 500 DH.
-
-**Conclusion :** stocker le prix unitaire dans la table `vente` permet de conserver un historique fiable des ventes.
+Avec deux navigateurs différents, chaque utilisateur doit pouvoir ajouter des produits à son panier sans modifier celui de l'autre.

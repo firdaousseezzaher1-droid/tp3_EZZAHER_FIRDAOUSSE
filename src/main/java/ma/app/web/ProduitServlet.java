@@ -8,30 +8,24 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import jakarta.ejb.EJB;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import ma.eniad.app.dao.ProduitDao;
 import ma.eniad.app.exception.ContrainteException;
 import ma.eniad.app.exception.DonneesException;
+import ma.eniad.app.exception.RegleMetierException;
 import ma.eniad.app.model.Produit;
+import ma.eniad.app.service.CatalogueService;
 
 @WebServlet("/produits")
 public class ProduitServlet extends HttpServlet {
 
-    private ProduitDao dao;
-
-    @Override
-    public void init() throws ServletException {
-        dao = (ProduitDao) getServletContext().getAttribute("produitDao");
-
-        if (dao == null) {
-            throw new ServletException("ProduitDao n'est pas initialisé.");
-        }
-    }
+    @EJB
+    private CatalogueService catalogueService;
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
@@ -60,7 +54,7 @@ public class ProduitServlet extends HttpServlet {
                     return;
                 }
 
-                Optional<Produit> resultat = dao.trouverParId(id);
+                Optional<Produit> resultat = catalogueService.trouver(id);
 
                 if (resultat.isEmpty()) {
                     resp.sendError(404);
@@ -81,7 +75,9 @@ public class ProduitServlet extends HttpServlet {
                 String motCle = req.getParameter("motCle");
                 String tri = req.getParameter("tri");
 
-                req.setAttribute("produits", dao.rechercher(motCle, tri));
+                req.setAttribute("produits",
+                        catalogueService.lister(motCle, tri));
+
                 req.setAttribute("motCle", motCle == null ? "" : motCle);
                 req.setAttribute("tri", tri == null ? "nom" : tri);
 
@@ -125,7 +121,7 @@ public class ProduitServlet extends HttpServlet {
                     return;
                 }
 
-                Optional<Produit> resultat = dao.trouverParId(id);
+                Optional<Produit> resultat = catalogueService.trouver(id);
 
                 if (resultat.isEmpty()) {
                     resp.sendError(404);
@@ -134,7 +130,7 @@ public class ProduitServlet extends HttpServlet {
 
                 Produit produit = resultat.get();
 
-                dao.supprimer(id);
+                catalogueService.supprimer(id);
 
                 req.getSession().setAttribute(
                         "flash",
@@ -161,7 +157,7 @@ public class ProduitServlet extends HttpServlet {
                     return;
                 }
 
-                if (dao.trouverParId(id).isEmpty()) {
+                if (catalogueService.trouver(id).isEmpty()) {
                     resp.sendError(404);
                     return;
                 }
@@ -234,11 +230,7 @@ public class ProduitServlet extends HttpServlet {
                 return;
             }
 
-            if (id == null) {
-                dao.creer(produit);
-            } else {
-                dao.modifier(produit);
-            }
+            catalogueService.enregistrer(produit);
 
             String message;
 
@@ -252,7 +244,7 @@ public class ProduitServlet extends HttpServlet {
 
             resp.sendRedirect(req.getContextPath() + "/produits");
 
-        } catch (ContrainteException e) {
+        } catch (ContrainteException | RegleMetierException e) {
 
             req.getSession().setAttribute("flash", e.getMessage());
             resp.sendRedirect(req.getContextPath() + "/produits");
